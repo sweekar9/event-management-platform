@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0f1b2d;
+  --color-ink-soft: #1e2d45;
+  --color-paper: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-primary: #2f6fed;
+  --color-primary-dark: #1d54c4;
+  --color-accent: #f5b301;
+  --color-success: #16a34a;
+  --color-danger: #dc2626;
+  --color-muted: #64748b;
+  --color-border: #e2e8f0;
+
+  --font-display: var(--font-space-grotesk);
+  --font-sans: var(--font-inter);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display), system-ui, sans-serif;
+}
+
+/* Ticket-stub signature: a perforated edge used on event/ticket cards. */
+.ticket-perforation {
+  background-image: radial-gradient(circle at center, transparent 6px, var(--color-border) 6px, var(--color-border) 7px, transparent 7px);
+  background-size: 18px 100%;
+  background-repeat: repeat-y;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
