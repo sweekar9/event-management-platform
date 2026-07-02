@@ -1,7 +1,10 @@
 import { EventModel } from '../models/Event.js';
 import { Booking } from '../models/Booking.js';
+import { User } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { generateTicketCode } from '../utils/ticketCode.js';
+import { ticketQrDataUrl } from '../utils/qr.js';
+import { sendBookingConfirmation } from './email.service.js';
 import type { CreateBookingInput } from '../validators/booking.validators.js';
 
 /**
@@ -30,12 +33,35 @@ export async function createBooking(attendeeId: string, input: CreateBookingInpu
   }
 
   try {
-    return await createBookingWithUniqueCode(attendeeId, input);
+    const booking = await createBookingWithUniqueCode(attendeeId, input);
+    // Fire-and-forget: a failed email must never fail the booking.
+    void sendConfirmation(attendeeId, reserved, booking.ticketCode, input.quantity).catch(
+      (err) => console.error('[email] confirmation failed:', err),
+    );
+    return booking;
   } catch (error) {
     // Compensating action: give the seats back if the booking could not be saved.
     await EventModel.updateOne({ _id: input.eventId }, { $inc: { ticketsSold: -input.quantity } });
     throw error;
   }
+}
+
+async function sendConfirmation(
+  attendeeId: string,
+  event: { title: string; startsAt: Date },
+  ticketCode: string,
+  quantity: number,
+): Promise<void> {
+  const attendee = await User.findById(attendeeId);
+  if (!attendee) return;
+  await sendBookingConfirmation({
+    to: attendee.email,
+    attendeeName: attendee.name,
+    eventTitle: event.title,
+    eventWhen: new Date(event.startsAt).toUTCString(),
+    ticketCode,
+    quantity,
+  });
 }
 
 async function createBookingWithUniqueCode(attendeeId: string, input: CreateBookingInput) {
@@ -58,9 +84,16 @@ async function createBookingWithUniqueCode(attendeeId: string, input: CreateBook
 }
 
 export async function listAttendeeBookings(attendeeId: string) {
-  return Booking.find({ attendee: attendeeId })
+  const bookings = await Booking.find({ attendee: attendeeId })
     .sort({ createdAt: -1 })
     .populate({ path: 'event', populate: { path: 'organizer', select: 'name' } });
+
+  return Promise.all(
+    bookings.map(async (booking) => ({
+      ...booking.toJSON(),
+      qrDataUrl: await ticketQrDataUrl(booking.ticketCode),
+    })),
+  );
 }
 
 export async function getBookingForUser(bookingId: string, userId: string) {
@@ -69,5 +102,54 @@ export async function getBookingForUser(bookingId: string, userId: string) {
   if (String(booking.attendee) !== userId) {
     throw new ApiError(403, 'That is not your booking');
   }
-  return booking;
+  const qrDataUrl = await ticketQrDataUrl(booking.ticketCode);
+  return { ...booking.toJSON(), qrDataUrl };
+}
+
+/**
+ * Check an attendee in by scanning their ticket code. Only the organizer who
+ * owns the event (or an admin) may do this, and a ticket can only be used once.
+ */
+export async function checkInByCode(
+  ticketCode: string,
+  staff: { id: string; role: string },
+) {
+  const booking = await Booking.findOne({ ticketCode }).populate('event');
+  if (!booking) throw new ApiError(404, 'No ticket matches that code');
+
+  const event = booking.event as unknown as { organizer: unknown; title: string };
+  const ownsEvent = String(event.organizer) === staff.id;
+  if (!ownsEvent && staff.role !== 'admin') {
+    throw new ApiError(403, 'That ticket is for an event you do not manage');
+  }
+  if (booking.status === 'cancelled') {
+    throw new ApiError(409, 'That ticket was cancelled');
+  }
+  if (booking.status === 'checked_in') {
+    throw new ApiError(409, `Already checked in at ${booking.checkedInAt?.toISOString() ?? 'earlier'}`);
+  }
+
+  booking.status = 'checked_in';
+  booking.checkedInAt = new Date();
+  await booking.save();
+
+  const attendee = await User.findById(booking.attendee);
+  return {
+    ticketCode: booking.ticketCode,
+    attendeeName: attendee?.name ?? 'Attendee',
+    eventTitle: event.title,
+    quantity: booking.quantity,
+    checkedInAt: booking.checkedInAt,
+  };
+}
+
+export async function listEventAttendees(eventId: string, staff: { id: string; role: string }) {
+  const event = await EventModel.findById(eventId);
+  if (!event) throw new ApiError(404, 'Event not found');
+  if (String(event.organizer) !== staff.id && staff.role !== 'admin') {
+    throw new ApiError(403, 'You do not manage this event');
+  }
+  return Booking.find({ event: eventId, status: { $ne: 'cancelled' } })
+    .sort({ createdAt: -1 })
+    .populate('attendee', 'name email');
 }

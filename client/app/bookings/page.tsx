@@ -50,17 +50,29 @@ function BookingsInner() {
               key={booking.id}
               className="flex items-center justify-between rounded-2xl border border-border bg-surface px-5 py-4"
             >
-              <div>
-                <p className="font-display font-semibold text-ink">
-                  {typeof event === "string" ? "Event" : event.title}
-                </p>
-                <p className="text-sm text-muted">
-                  {typeof event === "string" ? "" : formatDate(event.startsAt)} ·{" "}
-                  {booking.quantity} ticket{booking.quantity > 1 ? "s" : ""}
-                </p>
-                <p className="mt-1 font-mono text-xs text-primary">{booking.ticketCode}</p>
+              <div className="flex items-center gap-4">
+                <div>
+                  <p className="font-display font-semibold text-ink">
+                    {typeof event === "string" ? "Event" : event.title}
+                  </p>
+                  <p className="text-sm text-muted">
+                    {typeof event === "string" ? "" : formatDate(event.startsAt)} ·{" "}
+                    {booking.quantity} ticket{booking.quantity > 1 ? "s" : ""}
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-primary">{booking.ticketCode}</p>
+                  <div className="mt-2">
+                    <StatusBadge status={booking.status} />
+                  </div>
+                </div>
+                {booking.qrDataUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={booking.qrDataUrl}
+                    alt={`QR code for ${booking.ticketCode}`}
+                    className="h-24 w-24 rounded-lg border border-border"
+                  />
+                ) : null}
               </div>
-              <StatusBadge status={booking.status} />
             </div>
           );
         })}

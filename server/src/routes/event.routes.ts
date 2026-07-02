@@ -10,6 +10,8 @@ import {
   createEvent,
   updateEvent,
 } from '../controllers/event.controller.js';
+import { eventAttendees } from '../controllers/booking.controller.js';
+import { eventStats } from '../controllers/analytics.controller.js';
 
 const router = Router();
 
@@ -30,6 +32,18 @@ router.patch(
   authorize('organizer', 'admin'),
   validateBody(updateEventSchema),
   asyncHandler(updateEvent),
+);
+router.get(
+  '/:id/stats',
+  authenticate,
+  authorize('organizer', 'admin'),
+  asyncHandler(eventStats),
+);
+router.get(
+  '/:id/attendees',
+  authenticate,
+  authorize('organizer', 'admin'),
+  asyncHandler(eventAttendees),
 );
 
 export default router;
